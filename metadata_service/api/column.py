@@ -63,16 +63,7 @@ class ColumnDescriptionAPI(Resource):
         :param column_name:
         :return:
         """
-        try:
-            description = json.loads(request.data).get('description')
-            self.client.put_column_description(table_uri=table_uri,
-                                               column_name=column_name,
-                                               description=description)
-            return None, HTTPStatus.OK
-
-        except NotFoundException:
-            msg = 'table_uri {} with column {} does not exist'.format(table_uri, column_name)
-            return {'message': msg}, HTTPStatus.NOT_FOUND
+        pass
 
     @swag_from('swagger_doc/column/description_get.yml')
     def get(self, table_uri: str, column_name: str) -> Union[tuple, int, None]:
@@ -102,22 +93,4 @@ class ColumnBadgeAPI(Resource):
 
         self._badge_common = BadgeCommon(client=self.client)
 
-    @swag_from('swagger_doc/column/badge_put.yml')
-    def put(self, table_uri: str, badge: str, column_name: str) -> Iterable[Union[Mapping, int, None]]:
-        args = self.parser.parse_args()
-        category = args.get('category', '')
 
-        return self._badge_common.put(id=f"{table_uri}/{column_name}",
-                                      resource_type=ResourceType.Column,
-                                      badge_name=badge,
-                                      category=category)
-
-    @swag_from('swagger_doc/column/badge_delete.yml')
-    def delete(self, table_uri: str, badge: str, column_name: str) -> Iterable[Union[Mapping, int, None]]:
-        args = self.parser.parse_args()
-        category = args.get('category', '')
-
-        return self._badge_common.delete(id=f"{table_uri}/{column_name}",
-                                         resource_type=ResourceType.Column,
-                                         badge_name=badge,
-                                         category=category)

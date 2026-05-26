@@ -66,13 +66,7 @@ class DashboardDescriptionAPI(BaseAPI):
         :param id:
         :return:
         """
-        try:
-            description = json.loads(request.data).get('description')
-            self.client.put_dashboard_description(id=id, description=description)
-            return None, HTTPStatus.OK
-
-        except NotFoundException:
-            return {'message': 'id {} does not exist'.format(id)}, HTTPStatus.NOT_FOUND
+        pass
 
 
 class DashboardBadgeAPI(Resource):
@@ -88,26 +82,7 @@ class DashboardBadgeAPI(Resource):
 
         self._badge_common = BadgeCommon(client=self.client)
 
-    @swag_from('swagger_doc/badge/badge_put.yml')
-    def put(self, id: str, badge: str) -> Iterable[Union[Mapping, int, None]]:
-        args = self.parser.parse_args()
 
-        category = args.get('category', '')
-
-        return self._badge_common.put(id=id,
-                                      resource_type=ResourceType.Dashboard,
-                                      badge_name=badge,
-                                      category=category)
-
-    @swag_from('swagger_doc/badge/badge_delete.yml')
-    def delete(self, id: str, badge: str) -> Iterable[Union[Mapping, int, None]]:
-        args = self.parser.parse_args()
-        category = args.get('category', '')
-
-        return self._badge_common.delete(id=id,
-                                         resource_type=ResourceType.Dashboard,
-                                         badge_name=badge,
-                                         category=category)
 
 
 class DashboardTagAPI(Resource):
@@ -133,13 +108,7 @@ class DashboardTagAPI(Resource):
         :param tag:
         :return:
         """
-        args = self.parser.parse_args()
-        tag_type = args.get('tag_type', 'default')
-
-        return self._tag_common.put(id=id,
-                                    resource_type=ResourceType.Dashboard,
-                                    tag=tag,
-                                    tag_type=tag_type)
+        pass
 
     @swag_from('swagger_doc/tag/tag_delete.yml')
     def delete(self, id: str, tag: str) -> Iterable[Union[Mapping, int, None]]:
@@ -150,10 +119,4 @@ class DashboardTagAPI(Resource):
         :param tag:
         :return:
         """
-        args = self.parser.parse_args()
-        tag_type = args.get('tag_type', 'default')
-
-        return self._tag_common.delete(id=id,
-                                       resource_type=ResourceType.Dashboard,
-                                       tag=tag,
-                                       tag_type=tag_type)
+        pass

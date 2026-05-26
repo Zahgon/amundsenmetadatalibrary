@@ -55,43 +55,7 @@ class TagCommon:
         :param tag_type:
         :return:
         """
-
-        whitelist_badges = app.config.get('WHITELIST_BADGES', [])
-        if tag_type == BADGE_TYPE:
-            return \
-                {'message': 'Badges should be added using /badges/, tag_type=badge no longer valid'}, \
-                HTTPStatus.NOT_ACCEPTABLE
-
-        else:
-            for badge in whitelist_badges:
-                if tag == badge.badge_name:
-                    return \
-                        {'message': 'The tag {} for id {} with type {} and resource_type {} '
-                                    'is not added successfully as tag '
-                                    'for it is reserved for badge'.format(tag,
-                                                                          id,
-                                                                          tag_type,
-                                                                          resource_type.name)}, \
-                        HTTPStatus.CONFLICT
-
-            try:
-                self.client.add_tag(id=id,
-                                    tag=tag,
-                                    tag_type=tag_type,
-                                    resource_type=resource_type)
-                return {'message': 'The tag {} for id {} with type {} and resource_type {} '
-                                   'is added successfully'.format(tag,
-                                                                  id,
-                                                                  tag_type,
-                                                                  resource_type.name)}, HTTPStatus.OK
-            except NotFoundException:
-                return \
-                    {'message': 'The tag {} for table_uri {} with type {} and resource_type {} '
-                                'is not added successfully'.format(tag,
-                                                                   id,
-                                                                   tag_type,
-                                                                   resource_type.name)}, \
-                    HTTPStatus.NOT_FOUND
+        pass
 
     def delete(self, id: str, tag: str,
                resource_type: ResourceType, tag_type: str = 'default') -> Tuple[Any, HTTPStatus]:
@@ -104,22 +68,4 @@ class TagCommon:
         :param tag_type:
         :return:
         """
-
-        try:
-            self.client.delete_tag(id=id,
-                                   tag=tag,
-                                   tag_type=tag_type,
-                                   resource_type=resource_type)
-            return {'message': 'The tag {} for id {} with type {} and resource_type {} '
-                               'is deleted successfully'.format(tag,
-                                                                id,
-                                                                tag_type,
-                                                                resource_type.name)}, HTTPStatus.OK
-        except NotFoundException:
-            return \
-                {'message': 'The tag {} for id {} with type {} and resource_type {} '
-                            'is not deleted successfully'.format(tag,
-                                                                 id,
-                                                                 tag_type,
-                                                                 resource_type.name)}, \
-                HTTPStatus.NOT_FOUND
+        pass

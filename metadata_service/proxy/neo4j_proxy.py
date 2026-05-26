@@ -85,13 +85,6 @@ class Neo4jProxy(BaseProxy):
                                             encrypted=encrypted,
                                             trust=trust)  # type: Driver
 
-    def is_healthy(self) -> None:
-        # throws if cluster unhealthy or can't connect.  An alternative would be to use one of
-        # the HTTP status endpoints, which might be more specific, but don't implicitly test
-        # our configuration.
-        with self._driver.session() as session:
-            session.read_transaction(self._execute_cypher_query,
-                                     statement='CALL dbms.cluster.overview()', param_dict={})
 
     @timer_with_counter
     def get_table(self, *, table_uri: str) -> Table:
@@ -383,49 +376,7 @@ class Neo4jProxy(BaseProxy):
         :param table_uri: Table uri (key in Neo4j)
         :param description: new value for table description
         """
-        # start neo4j transaction
-        desc_key = uri + '/_description'
-
-        upsert_desc_query = textwrap.dedent("""
-        MERGE (u:Description {key: $desc_key})
-        on CREATE SET u={description: $description, key: $desc_key}
-        on MATCH SET u={description: $description, key: $desc_key}
-        """)
-
-        upsert_desc_tab_relation_query = textwrap.dedent("""
-        MATCH (n1:Description {{key: $desc_key}}), (n2:{node_label} {{key: $key}})
-        MERGE (n2)-[r2:DESCRIPTION]->(n1)
-        RETURN n1.key, n2.key
-        """.format(node_label=resource_type.name))
-
-        start = time.time()
-
-        try:
-            tx = self._driver.session().begin_transaction()
-
-            tx.run(upsert_desc_query, {'description': description,
-                                       'desc_key': desc_key})
-
-            result = tx.run(upsert_desc_tab_relation_query, {'desc_key': desc_key,
-                                                             'key': uri})
-
-            if not result.single():
-                raise RuntimeError('Failed to update the resource {uri} description'.format(uri=uri))
-
-            # end neo4j transaction
-            tx.commit()
-
-        except Exception as e:
-            LOGGER.exception('Failed to execute update process')
-            if not tx.closed():
-                tx.rollback()
-
-            # propagate exception back to api
-            raise e
-
-        finally:
-            if LOGGER.isEnabledFor(logging.DEBUG):
-                LOGGER.debug('Update process elapsed for {} seconds'.format(time.time() - start))
+        pass
 
     @timer_with_counter
     def put_table_description(self, *,
@@ -436,10 +387,7 @@ class Neo4jProxy(BaseProxy):
         :param table_uri: Table uri (key in Neo4j)
         :param description: new value for table description
         """
-
-        self._put_resource_description(resource_type=ResourceType.Table,
-                                       uri=table_uri,
-                                       description=description)
+        pass
 
     @timer_with_counter
     def get_column_description(self, *,
@@ -478,54 +426,7 @@ class Neo4jProxy(BaseProxy):
         :param description:
         :return:
         """
-
-        column_uri = table_uri + '/' + column_name  # type: str
-        desc_key = column_uri + '/_description'
-
-        upsert_desc_query = textwrap.dedent("""
-            MERGE (u:Description {key: $desc_key})
-            on CREATE SET u={description: $description, key: $desc_key}
-            on MATCH SET u={description: $description, key: $desc_key}
-            """)
-
-        upsert_desc_col_relation_query = textwrap.dedent("""
-            MATCH (n1:Description {key: $desc_key}), (n2:Column {key: $column_key})
-            MERGE (n2)-[r2:DESCRIPTION]->(n1)
-            RETURN n1.key, n2.key
-            """)
-
-        start = time.time()
-
-        try:
-            tx = self._driver.session().begin_transaction()
-
-            tx.run(upsert_desc_query, {'description': description,
-                                       'desc_key': desc_key})
-
-            result = tx.run(upsert_desc_col_relation_query, {'desc_key': desc_key,
-                                                             'column_key': column_uri})
-
-            if not result.single():
-                raise RuntimeError('Failed to update the table {tbl} '
-                                   'column {col} description'.format(tbl=table_uri,
-                                                                     col=column_uri))
-
-            # end neo4j transaction
-            tx.commit()
-
-        except Exception as e:
-
-            LOGGER.exception('Failed to execute update process')
-
-            if not tx.closed():
-                tx.rollback()
-
-            # propagate error to api
-            raise e
-
-        finally:
-            if LOGGER.isEnabledFor(logging.DEBUG):
-                LOGGER.debug('Update process elapsed for {} seconds'.format(time.time() - start))
+        pass
 
     @timer_with_counter
     def add_owner(self, *,
@@ -540,34 +441,7 @@ class Neo4jProxy(BaseProxy):
         :param owner:
         :return:
         """
-        create_owner_query = textwrap.dedent("""
-        MERGE (u:User {key: $user_email})
-        on CREATE SET u={email: $user_email, key: $user_email}
-        """)
-
-        upsert_owner_relation_query = textwrap.dedent("""
-        MATCH (n1:User {key: $user_email}), (n2:Table {key: $tbl_key})
-        MERGE (n1)-[r1:OWNER_OF]->(n2)-[r2:OWNER]->(n1)
-        RETURN n1.key, n2.key
-        """)
-
-        try:
-            tx = self._driver.session().begin_transaction()
-            # upsert the node
-            tx.run(create_owner_query, {'user_email': owner})
-            result = tx.run(upsert_owner_relation_query, {'user_email': owner,
-                                                          'tbl_key': table_uri})
-
-            if not result.single():
-                raise RuntimeError('Failed to create relation between '
-                                   'owner {owner} and table {tbl}'.format(owner=owner,
-                                                                          tbl=table_uri))
-            tx.commit()
-        except Exception as e:
-            if not tx.closed():
-                tx.rollback()
-            # propagate the exception back to api
-            raise e
+        pass
 
     @timer_with_counter
     def delete_owner(self, *,
@@ -579,103 +453,9 @@ class Neo4jProxy(BaseProxy):
         :param owner:
         :return:
         """
-        delete_query = textwrap.dedent("""
-        MATCH (n1:User{key: $user_email}), (n2:Table {key: $tbl_key})
-        OPTIONAL MATCH (n1)-[r1:OWNER_OF]->(n2)
-        OPTIONAL MATCH (n2)-[r2:OWNER]->(n1)
-        DELETE r1,r2
-        """)
-        try:
-            tx = self._driver.session().begin_transaction()
-            tx.run(delete_query, {'user_email': owner,
-                                  'tbl_key': table_uri})
-        except Exception as e:
-            # propagate the exception back to api
-            if not tx.closed():
-                tx.rollback()
-            raise e
-        finally:
-            tx.commit()
+        pass
 
-    @timer_with_counter
-    def add_badge(self, *,
-                  id: str,
-                  badge_name: str,
-                  category: str = '',
-                  resource_type: ResourceType) -> None:
 
-        LOGGER.info('New badge {} for id {} with category {} '
-                    'and resource type {}'.format(badge_name, id, category, resource_type.name))
-
-        validation_query = \
-            'MATCH (n:{resource_type} {{key: $key}}) return n'.format(resource_type=resource_type.name)
-
-        upsert_badge_query = textwrap.dedent("""
-        MERGE (u:Badge {key: $badge_name})
-        on CREATE SET u={key: $badge_name, category: $category}
-        on MATCH SET u={key: $badge_name, category: $category}
-        """)
-
-        upsert_badge_relation_query = textwrap.dedent("""
-        MATCH(n1:Badge {{key: $badge_name, category: $category}}),
-        (n2:{resource_type} {{key: $key}})
-        MERGE (n1)-[r1:BADGE_FOR]->(n2)-[r2:HAS_BADGE]->(n1)
-        RETURN n1.key, n2.key
-        """.format(resource_type=resource_type.name))
-
-        try:
-            tx = self._driver.session().begin_transaction()
-            tbl_result = tx.run(validation_query, {'key': id})
-            if not tbl_result.single():
-                raise NotFoundException('id {} does not exist'.format(id))
-
-            tx.run(upsert_badge_query, {'badge_name': badge_name,
-                                        'category': category})
-
-            result = tx.run(upsert_badge_relation_query, {'badge_name': badge_name,
-                                                          'key': id,
-                                                          'category': category})
-
-            if not result.single():
-                raise RuntimeError('failed to create relation between '
-                                   'badge {badge} and resource {resource} of resource type '
-                                   '{resource_type} MORE {q}'.format(badge=badge_name,
-                                                                     resource=id,
-                                                                     resource_type=resource_type,
-                                                                     q=upsert_badge_relation_query))
-            tx.commit()
-        except Exception as e:
-            if not tx.closed():
-                tx.rollback()
-            raise e
-
-    @timer_with_counter
-    def delete_badge(self, id: str,
-                     badge_name: str,
-                     category: str,
-                     resource_type: ResourceType) -> None:
-
-        # TODO for some reason when deleting it will say it was successful
-        # even when the badge never existed to begin with
-        LOGGER.info('Delete badge {} for id {} with category {}'.format(badge_name, id, category))
-
-        # only deletes relationshop between badge and resource
-        delete_query = textwrap.dedent("""
-        MATCH (b:Badge {{key:$badge_name, category:$category}})-
-        [r1:BADGE_FOR]->(n:{resource_type} {{key: $key}})-[r2:HAS_BADGE]->(b) DELETE r1,r2
-        """.format(resource_type=resource_type.name))
-
-        try:
-            tx = self._driver.session().begin_transaction()
-            tx.run(delete_query, {'badge_name': badge_name,
-                                  'key': id,
-                                  'category': category})
-            tx.commit()
-        except Exception as e:
-            # propagate the exception back to api
-            if not tx.closed():
-                tx.rollback()
-            raise e
 
     @timer_with_counter
     def get_badges(self) -> List:
@@ -709,48 +489,7 @@ class Neo4jProxy(BaseProxy):
         :param resource_type:
         :return: None
         """
-        LOGGER.info('New tag {} for id {} with type {} and resource type {}'.format(tag, id, tag_type,
-                                                                                    resource_type.name))
-
-        validation_query = \
-            'MATCH (n:{resource_type} {{key: $key}}) return n'.format(resource_type=resource_type.name)
-
-        upsert_tag_query = textwrap.dedent("""
-        MERGE (u:Tag {key: $tag})
-        on CREATE SET u={tag_type: $tag_type, key: $tag}
-        on MATCH SET u={tag_type: $tag_type, key: $tag}
-        """)
-
-        upsert_tag_relation_query = textwrap.dedent("""
-        MATCH (n1:Tag {{key: $tag, tag_type: $tag_type}}), (n2:{resource_type} {{key: $key}})
-        MERGE (n1)-[r1:TAG]->(n2)-[r2:TAGGED_BY]->(n1)
-        RETURN n1.key, n2.key
-        """.format(resource_type=resource_type.name))
-
-        try:
-            tx = self._driver.session().begin_transaction()
-            tbl_result = tx.run(validation_query, {'key': id})
-            if not tbl_result.single():
-                raise NotFoundException('id {} does not exist'.format(id))
-
-            # upsert the node
-            tx.run(upsert_tag_query, {'tag': tag,
-                                      'tag_type': tag_type})
-            result = tx.run(upsert_tag_relation_query, {'tag': tag,
-                                                        'key': id,
-                                                        'tag_type': tag_type})
-            if not result.single():
-                raise RuntimeError('Failed to create relation between '
-                                   'tag {tag} and resource {resource} of resource type: {resource_type}'
-                                   .format(tag=tag,
-                                           resource=id,
-                                           resource_type=resource_type.name))
-            tx.commit()
-        except Exception as e:
-            if not tx.closed():
-                tx.rollback()
-            # propagate the exception back to api
-            raise e
+        pass
 
     @timer_with_counter
     def delete_tag(self, *,
@@ -769,25 +508,7 @@ class Neo4jProxy(BaseProxy):
         :param resource_type:
         :return:
         """
-
-        LOGGER.info('Delete tag {} for id {} with type {} and resource type: {}'.format(tag, id,
-                                                                                        tag_type, resource_type.name))
-        delete_query = textwrap.dedent("""
-        MATCH (n1:Tag{{key: $tag, tag_type: $tag_type}})-
-        [r1:TAG]->(n2:{resource_type} {{key: $key}})-[r2:TAGGED_BY]->(n1) DELETE r1,r2
-        """.format(resource_type=resource_type.name))
-
-        try:
-            tx = self._driver.session().begin_transaction()
-            tx.run(delete_query, {'tag': tag,
-                                  'key': id,
-                                  'tag_type': tag_type})
-            tx.commit()
-        except Exception as e:
-            # propagate the exception back to api
-            if not tx.closed():
-                tx.rollback()
-            raise e
+        pass
 
     @timer_with_counter
     def get_tags(self) -> List:
@@ -983,29 +704,7 @@ class Neo4jProxy(BaseProxy):
         :param user_id: the email for the given user
         :return:
         """
-
-        query = textwrap.dedent("""
-        MATCH (user:User {key: $user_id})
-        OPTIONAL MATCH (user)-[:MANAGE_BY]->(manager:User)
-        RETURN user as user_record, manager as manager_record
-        """)
-
-        record = self._execute_cypher_query(statement=query,
-                                            param_dict={'user_id': id})
-        single_result = record.single()
-
-        if not single_result:
-            raise NotFoundException('User {user_id} '
-                                    'not found in the graph'.format(user_id=id))
-
-        record = single_result.get('user_record', {})
-        manager_record = single_result.get('manager_record', {})
-        if manager_record:
-            manager_name = manager_record.get('full_name', '')
-        else:
-            manager_name = ''
-
-        return self._build_user_from_record(record=record, manager_name=manager_name)
+        pass
 
     def create_update_user(self, *, user: User) -> Tuple[User, bool]:
         """
@@ -1016,35 +715,7 @@ class Neo4jProxy(BaseProxy):
         :param user:
         :return:
         """
-        user_data = UserSchema().dump(user)
-        user_props = self._create_props_body(user_data, 'usr')
-
-        create_update_user_query = textwrap.dedent("""
-        MERGE (usr:User {key: $user_id})
-        on CREATE SET %s, usr.%s=timestamp()
-        on MATCH SET %s
-        RETURN usr, usr.%s = timestamp() as created
-        """ % (user_props, CREATED_EPOCH_MS, user_props, CREATED_EPOCH_MS))
-
-        try:
-            tx = self._driver.session().begin_transaction()
-            result = tx.run(create_update_user_query, user_data)
-
-            user_result = result.single()
-            if not user_result:
-                raise RuntimeError('Failed to create user with data %s' % user_data)
-            tx.commit()
-
-            new_user = self._build_user_from_record(user_result['usr'])
-            new_user_created = True if user_result['created'] is True else False
-
-        except Exception as e:
-            if not tx.closed():
-                tx.rollback()
-            # propagate the exception back to api
-            raise e
-
-        return new_user, new_user_created
+        pass
 
     def _create_props_body(self,
                            record_dict: dict,
@@ -1053,24 +724,8 @@ class Neo4jProxy(BaseProxy):
         Creates a Neo4j property body by converting a dictionary into a comma
         separated string of KEY = VALUE.
         """
-        props = []
-        for k, v in record_dict.items():
-            if v:
-                props.append(f'{identifier}.{k} = ${k}')
+        pass
 
-        props.append(f"{identifier}.{PUBLISHED_TAG_PROPERTY_NAME} = 'api_create_update_user'")
-        props.append(f"{identifier}.{LAST_UPDATED_EPOCH_MS} = timestamp()")
-        return ', '.join(props)
-
-    def get_users(self) -> List[UserEntity]:
-        statement = "MATCH (usr:User) WHERE usr.is_active = true RETURN collect(usr) as users"
-
-        record = self._execute_cypher_query(statement=statement, param_dict={})
-        result = record.single()
-        if not result or not result.get('users'):
-            raise NotFoundException('Error getting users')
-
-        return [self._build_user_from_record(record=rec) for rec in result['users']]
 
     @staticmethod
     def _build_user_from_record(record: dict, manager_name: str = '') -> UserEntity:
@@ -1081,24 +736,7 @@ class Neo4jProxy(BaseProxy):
         :param manager_name:
         :return:
         """
-        other_key_values = {}
-        if has_app_context() and current_app.config[config.USER_OTHER_KEYS]:
-            for k in current_app.config[config.USER_OTHER_KEYS]:
-                if k in record:
-                    other_key_values[k] = record[k]
-
-        return UserEntity(email=record['email'],
-                          first_name=record.get('first_name'),
-                          last_name=record.get('last_name'),
-                          full_name=record.get('full_name'),
-                          is_active=record.get('is_active', False),
-                          github_username=record.get('github_username'),
-                          team_name=record.get('team_name'),
-                          slack_id=record.get('slack_id'),
-                          employee_type=record.get('employee_type'),
-                          role_name=record.get('role_name'),
-                          manager_fullname=record.get('manager_fullname', manager_name),
-                          other_key_values=other_key_values)
+        pass
 
     @staticmethod
     def _get_user_resource_relationship_clause(relation_type: UserResourceRel, id: str = None,
@@ -1274,38 +912,7 @@ class Neo4jProxy(BaseProxy):
         :param relation_type:
         :return:
         """
-
-        upsert_user_query = textwrap.dedent("""
-        MERGE (u:User {key: $user_email})
-        on CREATE SET u={email: $user_email, key: $user_email}
-        """)
-
-        rel_clause: str = self._get_user_resource_relationship_clause(relation_type=relation_type,
-                                                                      resource_type=resource_type)
-
-        upsert_user_relation_query = textwrap.dedent("""
-        MATCH (usr:User {{key: $user_key}}), (resource:{resource_type} {{key: $resource_key}})
-        MERGE {rel_clause}
-        RETURN usr.key, resource.key
-        """.format(resource_type=resource_type.name,
-                   rel_clause=rel_clause))
-
-        try:
-            tx = self._driver.session().begin_transaction()
-            # upsert the node
-            tx.run(upsert_user_query, {'user_email': user_id})
-            result = tx.run(upsert_user_relation_query, {'user_key': user_id, 'resource_key': id})
-
-            if not result.single():
-                raise RuntimeError('Failed to create relation between '
-                                   'user {user} and resource {id}'.format(user=user_id,
-                                                                          id=id))
-            tx.commit()
-        except Exception as e:
-            if not tx.closed():
-                tx.rollback()
-            # propagate the exception back to api
-            raise e
+        pass
 
     @timer_with_counter
     def delete_resource_relation_by_user(self, *,
@@ -1321,126 +928,8 @@ class Neo4jProxy(BaseProxy):
         :param relation_type:
         :return:
         """
-        rel_clause: str = self._get_user_resource_relationship_clause(relation_type=relation_type,
-                                                                      resource_type=resource_type,
-                                                                      user_key=user_id,
-                                                                      id=id
-                                                                      )
+        pass
 
-        delete_query = textwrap.dedent("""
-                MATCH {rel_clause}
-                DELETE r1, r2
-                """.format(rel_clause=rel_clause))
-
-        try:
-            tx = self._driver.session().begin_transaction()
-            tx.run(delete_query, {'user_key': user_id, 'resource_key': id})
-            tx.commit()
-        except Exception as e:
-            # propagate the exception back to api
-            if not tx.closed():
-                tx.rollback()
-            raise e
-
-    @timer_with_counter
-    def get_dashboard(self,
-                      id: str,
-                      ) -> DashboardDetailEntity:
-
-        get_dashboard_detail_query = textwrap.dedent(u"""
-        MATCH (d:Dashboard {key: $query_key})-[:DASHBOARD_OF]->(dg:Dashboardgroup)-[:DASHBOARD_GROUP_OF]->(c:Cluster)
-        OPTIONAL MATCH (d)-[:DESCRIPTION]->(description:Description)
-        OPTIONAL MATCH (d)-[:EXECUTED]->(last_exec:Execution) WHERE split(last_exec.key, '/')[5] = '_last_execution'
-        OPTIONAL MATCH (d)-[:EXECUTED]->(last_success_exec:Execution)
-        WHERE split(last_success_exec.key, '/')[5] = '_last_successful_execution'
-        OPTIONAL MATCH (d)-[:LAST_UPDATED_AT]->(t:Timestamp)
-        OPTIONAL MATCH (d)-[:OWNER]->(owner:User)
-        WITH c, dg, d, description, last_exec, last_success_exec, t, collect(owner) as owners
-        OPTIONAL MATCH (d)-[:TAGGED_BY]->(tag:Tag{tag_type: $tag_normal_type})
-        OPTIONAL MATCH (d)-[:HAS_BADGE]->(badge:Badge)
-        WITH c, dg, d, description, last_exec, last_success_exec, t, owners, collect(tag) as tags,
-        collect(badge) as badges
-        OPTIONAL MATCH (d)-[read:READ_BY]->(:User)
-        WITH c, dg, d, description, last_exec, last_success_exec, t, owners, tags, badges,
-        sum(read.read_count) as recent_view_count
-        OPTIONAL MATCH (d)-[:HAS_QUERY]->(query:Query)
-        WITH c, dg, d, description, last_exec, last_success_exec, t, owners, tags, badges,
-        recent_view_count, collect({name: query.name, url: query.url, query_text: query.query_text}) as queries
-        OPTIONAL MATCH (d)-[:HAS_QUERY]->(query:Query)-[:HAS_CHART]->(chart:Chart)
-        WITH c, dg, d, description, last_exec, last_success_exec, t, owners, tags, badges,
-        recent_view_count, queries, collect(chart) as charts
-        OPTIONAL MATCH (d)-[:DASHBOARD_WITH_TABLE]->(table:Table)<-[:TABLE]-(schema:Schema)
-        <-[:SCHEMA]-(cluster:Cluster)<-[:CLUSTER]-(db:Database)
-        OPTIONAL MATCH (table)-[:DESCRIPTION]->(table_description:Description)
-        WITH c, dg, d, description, last_exec, last_success_exec, t, owners, tags, badges,
-        recent_view_count, queries, charts,
-        collect({name: table.name, schema: schema.name, cluster: cluster.name, database: db.name,
-        description: table_description.description}) as tables
-        RETURN
-        c.name as cluster_name,
-        d.key as uri,
-        d.dashboard_url as url,
-        d.name as name,
-        split(d.key, '_')[0] as product,
-        toInteger(d.created_timestamp) as created_timestamp,
-        description.description as description,
-        dg.name as group_name,
-        dg.dashboard_group_url as group_url,
-        toInteger(last_success_exec.timestamp) as last_successful_run_timestamp,
-        toInteger(last_exec.timestamp) as last_run_timestamp,
-        last_exec.state as last_run_state,
-        toInteger(t.timestamp) as updated_timestamp,
-        owners,
-        tags,
-        badges,
-        recent_view_count,
-        queries,
-        charts,
-        tables;
-        """
-                                                     )
-        dashboard_record = self._execute_cypher_query(statement=get_dashboard_detail_query,
-                                                      param_dict={'query_key': id,
-                                                                  'tag_normal_type': 'default'}).single()
-
-        if not dashboard_record:
-            raise NotFoundException('No dashboard exist with URI: {}'.format(id))
-
-        owners = [self._build_user_from_record(record=owner) for owner in dashboard_record['owners']]
-        tags = [Tag(tag_type=tag['tag_type'], tag_name=tag['key']) for tag in dashboard_record['tags']]
-
-        badges = self._make_badges(dashboard_record['badges'])
-
-        chart_names = [chart['name'] for chart in dashboard_record['charts'] if 'name' in chart and chart['name']]
-        # TODO Deprecate query_names in favor of queries after several releases from v2.5.0
-        query_names = [query['name'] for query in dashboard_record['queries'] if 'name' in query and query['name']]
-        queries = [DashboardQueryEntity(**query) for query in dashboard_record['queries']
-                   if query.get('name') or query.get('url') or query.get('text')]
-        tables = [PopularTable(**table) for table in dashboard_record['tables'] if 'name' in table and table['name']]
-
-        return DashboardDetailEntity(uri=dashboard_record['uri'],
-                                     cluster=dashboard_record['cluster_name'],
-                                     url=dashboard_record['url'],
-                                     name=dashboard_record['name'],
-                                     product=dashboard_record['product'],
-                                     created_timestamp=dashboard_record['created_timestamp'],
-                                     description=self._safe_get(dashboard_record, 'description'),
-                                     group_name=self._safe_get(dashboard_record, 'group_name'),
-                                     group_url=self._safe_get(dashboard_record, 'group_url'),
-                                     last_successful_run_timestamp=self._safe_get(dashboard_record,
-                                                                                  'last_successful_run_timestamp'),
-                                     last_run_timestamp=self._safe_get(dashboard_record, 'last_run_timestamp'),
-                                     last_run_state=self._safe_get(dashboard_record, 'last_run_state'),
-                                     updated_timestamp=self._safe_get(dashboard_record, 'updated_timestamp'),
-                                     owners=owners,
-                                     tags=tags,
-                                     badges=badges,
-                                     recent_view_count=dashboard_record['recent_view_count'],
-                                     chart_names=chart_names,
-                                     query_names=query_names,
-                                     queries=queries,
-                                     tables=tables
-                                     )
 
     @timer_with_counter
     def get_dashboard_description(self, *,
@@ -1451,8 +940,7 @@ class Neo4jProxy(BaseProxy):
         :param id:
         :return:
         """
-
-        return self._get_resource_description(resource_type=ResourceType.Dashboard, uri=id)
+        pass
 
     @timer_with_counter
     def put_dashboard_description(self, *,
@@ -1463,10 +951,7 @@ class Neo4jProxy(BaseProxy):
         :param id: Dashboard URI
         :param description: new value for Dashboard description
         """
-
-        self._put_resource_description(resource_type=ResourceType.Dashboard,
-                                       uri=id,
-                                       description=description)
+        pass
 
     @timer_with_counter
     def get_resources_using_table(self, *,
@@ -1478,38 +963,7 @@ class Neo4jProxy(BaseProxy):
         :param resource_type:
         :return:
         """
-        if resource_type != ResourceType.Dashboard:
-            raise NotImplementedError('{} is not supported'.format(resource_type))
-
-        get_dashboards_using_table_query = textwrap.dedent(u"""
-        MATCH (d:Dashboard)-[:DASHBOARD_WITH_TABLE]->(table:Table {key: $query_key}),
-        (d)-[:DASHBOARD_OF]->(dg:Dashboardgroup)-[:DASHBOARD_GROUP_OF]->(c:Cluster)
-        OPTIONAL MATCH (d)-[:DESCRIPTION]->(description:Description)
-        OPTIONAL MATCH (d)-[:EXECUTED]->(last_success_exec:Execution)
-        WHERE split(last_success_exec.key, '/')[5] = '_last_successful_execution'
-        OPTIONAL MATCH (d)-[read:READ_BY]->(:User)
-        WITH c, dg, d, description, last_success_exec, sum(read.read_count) as recent_view_count
-        RETURN
-        d.key as uri,
-        c.name as cluster,
-        dg.name as group_name,
-        dg.dashboard_group_url as group_url,
-        d.name as name,
-        d.dashboard_url as url,
-        description.description as description,
-        split(d.key, '_')[0] as product,
-        toInteger(last_success_exec.timestamp) as last_successful_run_timestamp
-        ORDER BY recent_view_count DESC;
-        """)
-
-        records = self._execute_cypher_query(statement=get_dashboards_using_table_query,
-                                             param_dict={'query_key': id})
-
-        results = []
-
-        for record in records:
-            results.append(DashboardSummary(**record))
-        return {'dashboards': results}
+        pass
 
     @timer_with_counter
     def get_lineage(self, *,

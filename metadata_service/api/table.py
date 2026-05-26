@@ -71,29 +71,7 @@ class TableOwnerAPI(Resource):
     def __init__(self) -> None:
         self.client = get_proxy_client()
 
-    @swag_from('swagger_doc/table/owner_put.yml')
-    def put(self, table_uri: str, owner: str) -> Iterable[Union[Mapping, int, None]]:
-        try:
-            self.client.add_owner(table_uri=table_uri, owner=owner)
-            return {'message': 'The owner {} for table_uri {} '
-                               'is added successfully'.format(owner,
-                                                              table_uri)}, HTTPStatus.OK
-        except Exception:
-            return {'message': 'The owner {} for table_uri {} '
-                               'is not added successfully'.format(owner,
-                                                                  table_uri)}, HTTPStatus.INTERNAL_SERVER_ERROR
 
-    @swag_from('swagger_doc/table/owner_delete.yml')
-    def delete(self, table_uri: str, owner: str) -> Iterable[Union[Mapping, int, None]]:
-        try:
-            self.client.delete_owner(table_uri=table_uri, owner=owner)
-            return {'message': 'The owner {} for table_uri {} '
-                               'is deleted successfully'.format(owner,
-                                                                table_uri)}, HTTPStatus.OK
-        except Exception:
-            return {'message': 'The owner {} for table_uri {} '
-                               'is not deleted successfully'.format(owner,
-                                                                    table_uri)}, HTTPStatus.INTERNAL_SERVER_ERROR
 
 
 class TableDescriptionAPI(Resource):
@@ -127,13 +105,7 @@ class TableDescriptionAPI(Resource):
         :param table_uri:
         :return:
         """
-        try:
-            description = json.loads(request.data).get('description')
-            self.client.put_table_description(table_uri=id, description=description)
-            return None, HTTPStatus.OK
-
-        except NotFoundException:
-            return {'message': 'table_uri {} does not exist'.format(id)}, HTTPStatus.NOT_FOUND
+        pass
 
 
 class TableTagAPI(Resource):
@@ -159,14 +131,7 @@ class TableTagAPI(Resource):
         :param tag:
         :return:
         """
-        args = self.parser.parse_args()
-        # use tag_type to distinguish between tag and badge
-        tag_type = args.get('tag_type', 'default')
-
-        return self._tag_common.put(id=id,
-                                    resource_type=ResourceType.Table,
-                                    tag=tag,
-                                    tag_type=tag_type)
+        pass
 
     @swag_from('swagger_doc/tag/tag_delete.yml')
     def delete(self, id: str, tag: str) -> Iterable[Union[Mapping, int, None]]:
@@ -177,13 +142,7 @@ class TableTagAPI(Resource):
         :param tag:
         :return:
         """
-        args = self.parser.parse_args()
-        tag_type = args.get('tag_type', 'default')
-
-        return self._tag_common.delete(id=id,
-                                       resource_type=ResourceType.Table,
-                                       tag=tag,
-                                       tag_type=tag_type)
+        pass
 
 
 class TableBadgeAPI(Resource):
@@ -195,25 +154,7 @@ class TableBadgeAPI(Resource):
 
         self._badge_common = BadgeCommon(client=self.client)
 
-    @swag_from('swagger_doc/badge/badge_put.yml')
-    def put(self, id: str, badge: str) -> Iterable[Union[Mapping, int, None]]:
-        args = self.parser.parse_args()
-        category = args.get('category', '')
 
-        return self._badge_common.put(id=id,
-                                      resource_type=ResourceType.Table,
-                                      badge_name=badge,
-                                      category=category)
-
-    @swag_from('swagger_doc/badge/badge_delete.yml')
-    def delete(self, id: str, badge: str) -> Iterable[Union[Mapping, int, None]]:
-        args = self.parser.parse_args()
-        category = args.get('category', '')
-
-        return self._badge_common.delete(id=id,
-                                         resource_type=ResourceType.Table,
-                                         badge_name=badge,
-                                         category=category)
 
 
 class TableDashboardAPI(BaseAPI):

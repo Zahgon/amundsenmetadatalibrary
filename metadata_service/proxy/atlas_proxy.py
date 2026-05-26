@@ -252,12 +252,7 @@ class AtlasProxy(BaseProxy):
         :param user_id: User ID
         :return: A User entity matching the user_id
         """
-        try:
-            return self.client.entity.get_entity_by_attribute(type_name=self.USER_TYPE,
-                                                              uniq_attributes=[(self.QN_KEY, user_id)])
-        except Exception as ex:
-            raise NotFoundException('(User {user_id}) does not exist'
-                                    .format(user_id=user_id))
+        pass
 
     def _create_bookmark(self, entity: AtlasEntityWithExtInfo, user_guid: str, bookmark_qn: str,
                          table_uri: str) -> None:
@@ -267,20 +262,7 @@ class AtlasProxy(BaseProxy):
         :param bookmark_qn: Bookmark qualifiedName
         :return:
         """
-
-        bookmark_entity = {
-            'entity': {
-                'typeName': self.BOOKMARK_TYPE,
-                'attributes': {'qualifiedName': bookmark_qn,
-                               self.BOOKMARK_ACTIVE_KEY: True,
-                               'entityUri': table_uri,
-                               'user': {'guid': user_guid},
-                               'entity': {'guid': entity.entity[self.GUID_KEY]}}
-            }
-        }
-
-        bookmark_entity = type_coerce(bookmark_entity, AtlasEntityWithExtInfo)
-        self.client.entity.create_entity(bookmark_entity)
+        pass
 
     def _get_bookmark_entity(self, entity_uri: str, user_id: str) -> AtlasEntityWithExtInfo:
         """
@@ -290,30 +272,7 @@ class AtlasProxy(BaseProxy):
         :param user_id: Qualified Name of a user
         :return:
         """
-        table_info = self._extract_info_from_uri(table_uri=entity_uri)
-        bookmark_qn = '{}.{}.{}.{}.bookmark@{}'.format(table_info.get('db'),
-                                                       table_info.get('name'),
-                                                       table_info.get('entity'),
-                                                       user_id,
-                                                       table_info.get('cluster'))
-
-        try:
-            bookmark_entity = self.client.entity.get_entity_by_attribute(type_name=self.BOOKMARK_TYPE,
-                                                                         uniq_attributes=[(self.QN_KEY, bookmark_qn)])
-        except Exception as ex:
-            LOGGER.exception(f'Bookmark not found. {str(ex)}')
-
-            table_entity = self._get_table_entity(table_uri=entity_uri)
-            # Fetch user entity from user_id for relation
-            user_entity = self._get_user_entity(user_id)
-            # Create bookmark entity with the user relation.
-            self._create_bookmark(table_entity,
-                                  user_entity.entity[self.GUID_KEY], bookmark_qn, entity_uri)
-            # Fetch bookmark entity after creating it.
-            bookmark_entity = self.client.entity.get_entity_by_attribute(type_name=self.BOOKMARK_TYPE,
-                                                                         uniq_attributes=[(self.QN_KEY, bookmark_qn)])
-
-        return bookmark_entity
+        pass
 
     def _get_column(self, *, table_uri: str, column_name: str) -> Dict:
         """
@@ -620,24 +579,7 @@ class AtlasProxy(BaseProxy):
         :param owner:
         :return:
         """
-        table = self._get_table_entity(table_uri=table_uri)
-        table_entity = table.entity
-
-        if table_entity[self.REL_ATTRS_KEY].get("ownedBy"):
-            try:
-                active_owners = filter(lambda item:
-                                       item['relationshipStatus'] == Status.ACTIVE
-                                       and item['displayText'] == owner,
-                                       table_entity[self.REL_ATTRS_KEY]['ownedBy'])
-                if list(active_owners):
-                    self.client.relationship.delete_relationship_by_guid(
-                        guid=next(active_owners).get('relationshipGuid')
-                    )
-                else:
-                    raise BadRequest('You can not delete this owner.')
-            except Exception as ex:
-                LOGGER.exception('Error while removing table data owner. {}'
-                                 .format(str(ex)))
+        pass
 
     def add_owner(self, *, table_uri: str, owner: str) -> None:
         """
@@ -648,42 +590,7 @@ class AtlasProxy(BaseProxy):
         :param owner: Email address of the owner
         :return: None, as it simply adds the owner.
         """
-        owner_info = self._get_user_details(owner)
-
-        if not owner_info:
-            raise NotFoundException(f'User "{owner}" does not exist.')
-
-        user_dict = type_coerce({
-            "entity": {
-                "typeName": "User",
-                "attributes": {"qualifiedName": owner},
-            }
-        }, AtlasEntityWithExtInfo)
-
-        # Get or Create a User
-        user_entity = self.client.entity.create_entity(user_dict)
-        user_guid = next(iter(user_entity.guidAssignments.values()))
-
-        table = self._get_table_entity(table_uri=table_uri)
-
-        entity_def = {
-            "typeName": "DataSet_Users_Owner",
-            "end1": {
-                "guid": table.entity.get("guid"), "typeName": "Table",
-            },
-            "end2": {
-                "guid": user_guid, "typeName": "User",
-            },
-        }
-        try:
-            relationship = type_coerce(entity_def, AtlasRelationship)
-            self.client.relationship.create_relationship(relationship=relationship)
-
-        except Exception as ex:
-            LOGGER.exception('Error while adding the owner information. {}'
-                             .format(str(ex)))
-            raise BadRequest(f'User {owner} is already added as a data owner for '
-                             f'table {table_uri}.')
+        pass
 
     def get_table_description(self, *,
                               table_uri: str) -> Union[str, None]:
@@ -703,11 +610,7 @@ class AtlasProxy(BaseProxy):
         :param description: Description string
         :return: None
         """
-        table = self._get_table_entity(table_uri=table_uri)
-
-        self.client.entity.partial_update_entity_by_guid(
-            entity_guid=table.entity.get("guid"), attr_value=description, attr_name='description'
-        )
+        pass
 
     @_CACHE.cache('_get_user_defined_glossary_guid')
     def _get_user_defined_glossary_guid(self) -> str:
@@ -718,17 +621,7 @@ class AtlasProxy(BaseProxy):
         the lookup each time someone assigns a tag to a data source.
         :return: Glossary object, that holds the user defined terms.
         """
-        # Check if the user glossary already exists
-        glossaries = self.client.glossary.get_all_glossaries()
-        for glossary in glossaries:
-            if glossary.get(self.QN_KEY) == self.AMUNDSEN_USER_TAGS:
-                return glossary[self.GUID_KEY]
-
-        # If not already exists, create one
-        glossary_def = AtlasGlossary({"name": self.AMUNDSEN_USER_TAGS,
-                                      "shortDescription": "Amundsen User Defined Terms"})
-        glossary = self.client.glossary.create_glossary(glossary_def)
-        return glossary.guid
+        pass
 
     @_CACHE.cache('_get_create_glossary_term')
     def _get_create_glossary_term(self, term_name: str) -> Union[AtlasGlossaryTerm, AtlasEntityHeader]:
@@ -739,25 +632,7 @@ class AtlasProxy(BaseProxy):
         :param term_name: Name of the term. NOTE: this is different from qualified name.
         :return: Term Object.
         """
-        params = {
-            'typeName': "AtlasGlossaryTerm",
-            'excludeDeletedEntities': True,
-            'includeSubTypes': True,
-            'attributes': ["assignedEntities", ],
-            'entityFilters': {'condition': "AND",
-                              'criterion': [{'attributeName': "name", 'operator': "=", 'attributeValue': term_name}]
-                              }
-        }
-        result = self.client.discovery.faceted_search(search_parameters=params)
-        if result.approximateCount:
-            term = result.entities[0]
-        else:
-            glossary_guid = self._get_user_defined_glossary_guid()
-            glossary_def = AtlasGlossaryHeader({'glossaryGuid': glossary_guid})
-            term_def = AtlasGlossaryTerm({'name': term_name, 'anchor': glossary_def})
-            term = self.client.glossary.create_glossary_term(term_def)
-
-        return term
+        pass
 
     def add_tag(self, *, id: str, tag: str, tag_type: str = "default",
                 resource_type: ResourceType = ResourceType.Table) -> None:
@@ -769,12 +644,7 @@ class AtlasProxy(BaseProxy):
         :param tag_type
         :return: None
         """
-        entity = self._get_table_entity(table_uri=id)
-
-        term = self._get_create_glossary_term(tag)
-        related_entity = AtlasRelatedObjectId({self.GUID_KEY: entity.entity[self.GUID_KEY],
-                                               "typeName": resource_type.name})
-        self.client.glossary.assign_term_to_entities(term.guid, [related_entity])
+        pass
 
     def add_badge(self, *, id: str, badge_name: str, category: str = '',
                   resource_type: ResourceType) -> None:
@@ -789,18 +659,7 @@ class AtlasProxy(BaseProxy):
         :param tag: Tag Name
         :return:None
         """
-        entity = self._get_table_entity(table_uri=id)
-        term = self._get_create_glossary_term(tag)
-
-        if not term:
-            return
-
-        assigned_entities = self.client.glossary.get_entities_assigned_with_term(term.guid, "ASC", -1, 0)
-
-        for item in assigned_entities or list():
-            if item.get(self.GUID_KEY) == entity.entity[self.GUID_KEY]:
-                related_entity = AtlasRelatedObjectId(item)
-                return self.client.glossary.disassociate_term_from_entities(term.guid, [related_entity])
+        pass
 
     def delete_badge(self, *, id: str, badge_name: str, category: str,
                      resource_type: ResourceType) -> None:
@@ -817,14 +676,7 @@ class AtlasProxy(BaseProxy):
         :param description: The description string
         :return: None, as it simply updates the description of a column
         """
-        column_detail = self._get_column(
-            table_uri=table_uri,
-            column_name=column_name)
-        col_guid = column_detail[self.GUID_KEY]
-
-        self.client.entity.partial_update_entity_by_guid(
-            entity_guid=col_guid, attr_value=description, attr_name='description'
-        )
+        pass
 
     def get_column_description(self, *,
                                table_uri: str,
@@ -1097,30 +949,7 @@ class AtlasProxy(BaseProxy):
 
         return {'table': results}
 
-    def add_resource_relation_by_user(self, *,
-                                      id: str,
-                                      user_id: str,
-                                      relation_type: UserResourceRel,
-                                      resource_type: ResourceType) -> None:
 
-        if resource_type is not ResourceType.Table:
-            raise NotImplemented('resource type {} is not supported'.format(resource_type))
-
-        entity = self._get_bookmark_entity(entity_uri=id, user_id=user_id)
-        entity.entity[self.ATTRS_KEY][self.BOOKMARK_ACTIVE_KEY] = True
-        entity.update()
-
-    def delete_resource_relation_by_user(self, *,
-                                         id: str,
-                                         user_id: str,
-                                         relation_type: UserResourceRel,
-                                         resource_type: ResourceType) -> None:
-        if resource_type is not ResourceType.Table:
-            raise NotImplemented('resource type {} is not supported'.format(resource_type))
-
-        entity = self._get_bookmark_entity(entity_uri=id, user_id=user_id)
-        entity.entity[self.ATTRS_KEY][self.BOOKMARK_ACTIVE_KEY] = False
-        entity.update()
 
     def _parse_date(self, date: int) -> Optional[int]:
         try:
@@ -1196,10 +1025,6 @@ class AtlasProxy(BaseProxy):
                                   description: str) -> None:
         pass
 
-    def get_resources_using_table(self, *,
-                                  id: str,
-                                  resource_type: ResourceType) -> Dict[str, List[DashboardSummary]]:
-        return {}
 
     def get_lineage(self, *,
                     id: str, resource_type: ResourceType, direction: str, depth: int) -> Lineage:

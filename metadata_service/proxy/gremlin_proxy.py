@@ -82,9 +82,6 @@ def timestamp() -> datetime:
     return datetime.now()
 
 
-def is_reasonable_vertex_label(label: str) -> bool:
-    vertex_labels = set([each.value.label for each in VertexTypes])
-    return label in vertex_labels
 
 
 def get_label_from(_entity_type_or_enum_or_str: Union[str, VertexTypes, EdgeTypes, VertexType, EdgeType]) -> str:
@@ -129,42 +126,20 @@ class FromResultSet:
             for item in part:
                 yield item
 
-    @classmethod
-    def iterate(cls, result_set: ResultSet) -> None:
-        # haiku for consuming an interator
-        collections.deque(cls.generator(result_set), maxlen=0)
 
     @classmethod
     def next(cls, result_set: ResultSet) -> Any:
         """
         really this is like first, but
         """
-        return next(iter(cls.generator(result_set)))
+        pass
 
     @classmethod
     def toList(cls, result_set: ResultSet) -> List:
         return list(cls.generator(result_set))
 
-    @classmethod
-    def toSet(cls, result_set: ResultSet) -> Set:
-        return set(cls.generator(result_set))
 
-    @classmethod
-    def getOptional(cls, result_set: ResultSet) -> Optional[Any]:
-        try:
-            return cls.getOnly(result_set)
-        except StopIteration:
-            return None
 
-    @classmethod
-    def getOnly(cls, result_set: ResultSet) -> Any:
-        i = iter(cls.generator(result_set))
-        value = next(i)
-        try:
-            next(i)
-        except StopIteration:
-            return value
-        raise RuntimeError('Expected one item, but there was more!')
 
 
 TYPE = TypeVar('TYPE')
@@ -363,18 +338,6 @@ def _properties_or_drop_except(label: Union[VertexTypes, EdgeTypes, VertexType, 
     return g
 
 
-def _properties_or_drop_of(label: Union[VertexTypes, EdgeTypes, VertexType, EdgeType],
-                           thing: Union[object, Dict[str, Any]], *includes: str) -> GraphTraversal:
-    if isinstance(thing, Mapping):
-        pass
-    elif hasattr(thing, '__dict__'):
-        thing = vars(thing)
-    else:
-        raise AssertionError(f'must be a dict or have __dict__: {type(thing)}')
-    g = __.start()
-    for name in includes:
-        g = _property_or_drop(g=g, name=name, value=thing.get(name, None), cardinality=get_cardinality_for(label, name))
-    return g
 
 
 def _properties_except(thing: Union[object, Dict[str, Any]], *excludes: str) -> Mapping[str, Any]:
@@ -398,31 +361,10 @@ def _properties_of(thing: Union[object, Dict[str, Any]], *includes: str) -> Mapp
     return dict([(k, thing.get(k, None)) for k in includes])
 
 
-def _is_select_traversal(g: GraphTraversal) -> Optional[str]:
-    if not g.bytecode.source_instructions and len(g.bytecode.step_instructions) == 1 and \
-       len(g.bytecode.step_instructions[0]) == 2 and g.bytecode.step_instructions[0][0] == 'select':
-        return g.bytecode.step_instructions[0][1]
-    else:
-        return None
 
 
-def _vertex_property(*, g: GraphTraversal, name: str, value: Any, cardinality: Optional[Cardinality] = None,
-                     label: Optional[VertexTypes] = None) -> GraphTraversal:
-
-    if (cardinality is None) and (label is None):
-        raise AssertionError('must pass one of label or cardinality')
-    if cardinality is not None:
-        _cardinality = cardinality
-    elif label is not None:
-        _cardinality = get_cardinality_for(label, name)
-    else:
-        raise RuntimeError()
-
-    return _property_or_drop(g=g, name=name, value=value, cardinality=checkNotNone(_cardinality))
 
 
-def _edge_property(*, g: GraphTraversal, name: str, value: Any) -> GraphTraversal:
-    return _property_or_drop(g=g, name=name, value=value, cardinality=None)
 
 
 def _property_or_drop(*, g: GraphTraversal, name: str, value: Any, cardinality: Optional[Cardinality]) \
@@ -729,29 +671,7 @@ def _edges_between(*, g: Traversal, label: Union[None, str, EdgeTypes, EdgeType]
     """
     get the edges from vertex1
     """
-    vertex1_alias = _is_select_traversal(vertex1)
-    if vertex1_alias is None:
-        vertex1_alias = 'one'
-        g = _append_traversal(g, vertex1).as_(vertex1_alias)
-
-    vertex2_alias = _is_select_traversal(vertex1)
-    g = _append_traversal(g, vertex2)
-
-    if (vertex1_alias is None) or (vertex1_alias == vertex2_alias):
-        raise AssertionError(f'vertex1_alias={vertex1_alias}, vertex2_alias={vertex2_alias}')
-
-    if label is not None:
-        g = g.bothE(get_label_from(label))
-    else:
-        g = g.bothE()
-
-    g = g.where(__.otherV().as_(vertex1_alias))
-
-    if 'expired' not in properties:
-        properties['expired'] = None
-
-    g = _has(g=g, properties=properties, label=None, key_property_name=None, key=None)
-    return g
+    pass
 
 
 def _edges_from(*, g: Union[GraphTraversalSource, GraphTraversal],
@@ -883,7 +803,7 @@ class AbstractGremlinProxy(BaseProxy):
         might not actually refer to g, but usually is so let's call it that here.  no setter so we don't accidentally
         self.g = somewhere
         """
-        return self._g
+        pass
 
     @classmethod
     def get_is_retryable(cls, method_name: str) -> Callable[[Exception], bool]:
@@ -949,15 +869,8 @@ class AbstractGremlinProxy(BaseProxy):
         ''')
 
         """  # noqa: E501
+        pass
 
-        # we use the client from the DriverRemoteConnection, which is sneaky.  We could probably pull out parameters
-        # from the DriverRemoteConnection and construct a Client directly, but that feels even sneakier and more
-        # fragile.
-        return self.remote_connection._client.submit(message=command, bindings=bindings).all().result()
-
-    def is_healthy(self) -> None:
-        # throws if cluster unhealthy or can't connect.  Neptune proxy overrides and uses status endpoint
-        self.query_executor()(query=self.g.V().limit(0).fold, get=FromResultSet.iterate)
 
     def get_relationship(self, *, node_type1: str, node_key1: str, node_type2: str, node_key2: str) -> List[Any]:
         """
@@ -966,69 +879,13 @@ class AbstractGremlinProxy(BaseProxy):
 
         See AbstractProxyTest
         """
-        g = self.g
-        g = _V(g=g, label=node_type1, key=node_key1).as_('v')
-        g = _V(g=g, label=node_type2, key=node_key2)
-        g = g.bothE()
-        # as creates an alias, BUT ALSO in filter, where, or some other predicate filters the traversal with the
-        # previously aliased value (which is what it does here)
-        g = g.where(__.otherV().as_('v'))
-        g = g.valueMap()
-        return self.query_executor()(query=g, get=FromResultSet.toList)
+        pass
 
-    @timer_with_counter
-    @overrides
-    def get_user(self, *, id: str) -> Union[User, None]:
-        g = _V(g=self.g, label=VertexTypes.User, key=id).as_('user')
-        g = g.coalesce(outE(EdgeTypes.ManagedBy.value.label).inV().
-                       hasLabel(VertexTypes.User.value.label).fold()).as_('managers')
-        g = g.select('user', 'managers').by(valueMap()).by(unfold().valueMap().fold())
-        results = self.query_executor()(query=g, get=FromResultSet.toList)
 
-        result = _safe_get(results)
-        if not result:
-            return result
-
-        user = self._convert_to_user(result['user'])
-        managers = _safe_get_list(result, 'managers')
-        user.manager_fullname = _safe_get(managers[0], 'full_name', default=None) if managers else None
-        return user
-
-    def _get_user(self, *, id: str, executor: ExecuteQuery) -> Union[User, None]:
-        g = _V(g=self.g, label=VertexTypes.User, key=id).as_('user')
-        g = g.coalesce(outE(EdgeTypes.ManagedBy.value.label).inV().
-                       hasLabel(VertexTypes.User.value.label).fold()).as_('managers')
-        g = g.select('user', 'managers').by(valueMap()).by(unfold().valueMap().fold())
-        results = executor(query=g, get=FromResultSet.toList)
-
-        result = _safe_get(results)
-        if not result:
-            return result
-
-        user = self._convert_to_user(result['user'])
-        managers = _safe_get_list(result, 'managers')
-        user.manager_fullname = _safe_get(managers[0], 'full_name', default=None) if managers else None
-        return user
 
     def create_update_user(self, *, user: User) -> Tuple[User, bool]:
         pass
 
-    @timer_with_counter
-    @overrides
-    def get_users(self) -> List[User]:
-        g = _V(g=self.g, label=VertexTypes.User, key=None).not_(has('is_active', False)).as_('user'). \
-            coalesce(outE(EdgeTypes.ManagedBy.value.label).inV().
-                     hasLabel(VertexTypes.User.value.label).fold()).as_('managers'). \
-            select('user', 'managers').by(valueMap()).by(unfold().valueMap().fold())
-        results = self.query_executor()(query=g, get=FromResultSet.toList)
-
-        users = []
-        for result in results:
-            user = self._convert_to_user(result['user'])
-            managers = _safe_get_list(result, 'managers')
-            user.manager_fullname = _safe_get(managers[0], 'full_name', default=None) if managers else None
-            users.append(user)
-        return users
 
     @timer_with_counter
     @overrides
@@ -1183,11 +1040,6 @@ class AbstractGremlinProxy(BaseProxy):
 
         return readers
 
-    @timer_with_counter
-    @overrides
-    def delete_owner(self, *, table_uri: str, owner: str) -> None:
-        with self.query_executor() as executor:
-            return self._delete_owner(table_uri=table_uri, owner=owner, executor=executor)
 
     def _delete_owner(self, *, table_uri: str, owner: str, executor: ExecuteQuery) -> None:
         """
@@ -1197,9 +1049,7 @@ class AbstractGremlinProxy(BaseProxy):
         :param owner:
         :return:
         """
-        _expire_link(executor=executor, g=self.g, edge_label=EdgeTypes.Owner,
-                     key_property_name=self.key_property_name, vertex1_label=VertexTypes.Table,
-                     vertex1_key=table_uri, vertex2_label=VertexTypes.User, vertex2_key=owner)
+        pass
 
     @timer_with_counter
     @overrides
@@ -1213,13 +1063,8 @@ class AbstractGremlinProxy(BaseProxy):
         :param user_id:
         :return:
         """
-        with self.query_executor() as executor:
-            return self._add_owner(table_uri=table_uri, owner=owner, executor=executor)
+        pass
 
-    def _add_owner(self, *, table_uri: str, owner: str, executor: ExecuteQuery) -> None:
-        _link(executor=executor, g=self.g, edge_label=EdgeTypes.Owner, key_property_name=self.key_property_name,
-              vertex1_label=VertexTypes.Table, vertex1_key=table_uri,
-              vertex2_label=VertexTypes.User, vertex2_key=owner)
 
     @timer_with_counter
     @overrides
@@ -1246,20 +1091,8 @@ class AbstractGremlinProxy(BaseProxy):
         :param table_uri: Table uri
         :param description: new value for table description
         """
-        with self.query_executor() as executor:
-            return self._put_table_description(table_uri=table_uri, description=description, executor=executor)
+        pass
 
-    def _put_table_description(self, *, table_uri: str, description: str, executor: ExecuteQuery) -> None:
-        description = unquote(description)
-
-        # default table description is user added
-        desc_key = make_description_uri(subject_uri=table_uri, source='description')
-
-        _upsert(executor=executor, g=self.g, label=VertexTypes.Description, key=desc_key,
-                key_property_name=self.key_property_name, description=description, description_source='description')
-        _link(executor=executor, g=self.g, edge_label=EdgeTypes.Description, key_property_name=self.key_property_name,
-              vertex1_label=VertexTypes.Table, vertex1_key=table_uri,
-              vertex2_label=VertexTypes.Description, vertex2_key=desc_key)
 
     @timer_with_counter
     @overrides
@@ -1279,21 +1112,8 @@ class AbstractGremlinProxy(BaseProxy):
         :param resource_type:
         :return: None
         """
-        with self.query_executor() as executor:
-            return self._add_tag(id=id, tag=tag, tag_type=tag_type,
-                                 resource_type=resource_type, executor=executor)
+        pass
 
-    def _add_tag(self, *,
-                 id: str,
-                 tag: str,
-                 tag_type: str = 'default',
-                 resource_type: ResourceType = ResourceType.Table,
-                 executor: ExecuteQuery) -> None:
-        vertex_id: Any = _upsert(executor=executor, g=self.g, label=VertexTypes.Tag, key=tag,
-                                 key_property_name=self.key_property_name, tag_type=tag_type)
-        vertex_type: VertexTypes = self._get_vertex_type_from_resource_type(resource_type=resource_type)
-        _link(executor=executor, g=self.g, edge_label=EdgeTypes.Tag, key_property_name=self.key_property_name,
-              vertex1_id=vertex_id, vertex2_label=vertex_type, vertex2_key=id)
 
     def add_badge(self, *, id: str, badge_name: str, category: str = '',
                   resource_type: ResourceType) -> None:
@@ -1320,21 +1140,8 @@ class AbstractGremlinProxy(BaseProxy):
         :param resource_type:
         :return:
         """
-        with self.query_executor() as executor:
-            return self._delete_tag(id=id, tag=tag, tag_type=tag_type,
-                                    resource_type=resource_type, executor=executor)
+        pass
 
-    def _delete_tag(self, *,
-                    id: str,
-                    tag: str,
-                    tag_type: str = 'default',
-                    resource_type: ResourceType = ResourceType.Table,
-                    executor: ExecuteQuery) -> None:
-        LOGGER.info(f'Expire {tag} for {id}')
-        vertex_type: VertexTypes = self._get_vertex_type_from_resource_type(resource_type=resource_type)
-        _expire_link(executor=executor, g=self.g, edge_label=EdgeTypes.Tag,
-                     key_property_name=self.key_property_name, vertex1_label=VertexTypes.Tag,
-                     vertex1_key=tag, vertex2_label=vertex_type, vertex2_key=id)
 
     @timer_with_counter
     @overrides
@@ -1346,24 +1153,8 @@ class AbstractGremlinProxy(BaseProxy):
         :param description:
         :return:
         """
-        with self.query_executor() as executor:
-            return self._put_column_description(
-                table_uri=table_uri, column_name=column_name, description=description, executor=executor)
+        pass
 
-    def _put_column_description(
-            self, *, table_uri: str, column_name: str, description: str, executor: ExecuteQuery) -> None:
-        description = unquote(description)
-
-        column_uri = make_column_uri(table_uri=table_uri, column_name=column_name)
-        # default table description is user added
-        desc_key = make_description_uri(subject_uri=column_uri, source='description')
-        vertex_id: Any = _upsert(
-            executor=executor, g=self.g,
-            label=VertexTypes.Description, key=desc_key, key_property_name=self.key_property_name,
-            description=description, description_source='description'
-        )
-        _link(executor=executor, g=self.g, edge_label=EdgeTypes.Description, key_property_name=self.key_property_name,
-              vertex1_label=VertexTypes.Column, vertex1_key=column_uri, vertex2_id=vertex_id)
 
     @timer_with_counter
     @overrides
@@ -1556,37 +1347,7 @@ class AbstractGremlinProxy(BaseProxy):
     def get_frequently_used_tables(self, *, user_email: str) -> Dict[str, Any]:
         pass
 
-    @timer_with_counter
-    @overrides
-    def add_resource_relation_by_user(self, *,
-                                      id: str,
-                                      user_id: str,
-                                      relation_type: UserResourceRel,
-                                      resource_type: ResourceType) -> None:
 
-        vertex_type: VertexTypes = self._get_vertex_type_from_resource_type(resource_type=resource_type)
-        edge_type: EdgeTypes = self._get_edge_type_from_user_resource_rel_type(relation=relation_type)
-
-        with self.query_executor() as executor:
-            _link(executor=executor, g=self.g, edge_label=edge_type, key_property_name=self.key_property_name,
-                  vertex1_label=VertexTypes.User, vertex1_key=user_id,
-                  vertex2_label=vertex_type, vertex2_key=id)
-
-    @timer_with_counter
-    @overrides
-    def delete_resource_relation_by_user(self, *,
-                                         id: str,
-                                         user_id: str,
-                                         relation_type: UserResourceRel,
-                                         resource_type: ResourceType) -> None:
-
-        vertex_type: VertexTypes = self._get_vertex_type_from_resource_type(resource_type=resource_type)
-        edge_type: EdgeTypes = self._get_edge_type_from_user_resource_rel_type(relation=relation_type)
-
-        with self.query_executor() as executor:
-            _expire_link(executor=executor, g=self.g, edge_label=edge_type, key_property_name=self.key_property_name,
-                         vertex1_label=VertexTypes.User, vertex1_key=user_id,
-                         vertex2_label=vertex_type, vertex2_key=id)
 
     @timer_with_counter
     @overrides
@@ -1620,40 +1381,14 @@ class AbstractGremlinProxy(BaseProxy):
         """
         Returns the relationship traversal for get_table_by_user_relation et al.
         """
-
-        # these are as if g will start with a User vertex, and end with a Table
-        if relation_type == UserResourceRel.follow:
-            def relation_matcher(g: Traversal) -> Traversal:
-                return g.outE(EdgeTypes.Follow.value.label).inV()
-        elif relation_type == UserResourceRel.own:
-            def relation_matcher(g: Traversal) -> Traversal:
-                return g.inE(EdgeTypes.Owner.value.label).outV()
-        elif relation_type == UserResourceRel.read:
-            def relation_matcher(g: Traversal) -> Traversal:
-                return g.outE(EdgeTypes.Read.value.label).inV()
-        else:
-            raise NotImplementedError(f'The relation type {relation_type} is not defined!')
-
-        table_matcher = self._get_user_table_relationship_clause_matcher(vertex_type=VertexTypes.Table, key=table_uri)
-        user_matcher = self._get_user_table_relationship_clause_matcher(vertex_type=VertexTypes.User, key=user_key)
-        return table_matcher(relation_matcher(user_matcher(g.V())))
+        pass
 
     def _get_user_table_relationship_clause_matcher(self, *, vertex_type: VertexTypes, key: Optional[str]) -> \
             Callable[[Traversal], Traversal]:
         """
         Returns the relationship matcher for a Table or User get_table_by_user_relation et al.
         """
-
-        if key is None:
-            def matcher(_g: Traversal) -> Traversal:
-                return _g
-        elif not key:
-            def matcher(_g: Traversal) -> Traversal:
-                return _g.hasLabel(vertex_type.value.label)
-        else:
-            def matcher(_g: Traversal) -> Traversal:
-                return _g.has(vertex_type.value.label, self.key_property_name, key)
-        return matcher
+        pass
 
     def _get_parent_table_from_column(self, *, column_vertex_id: str,
                                       executor: Optional[ExecuteQuery] = None) -> Dict[str, str]:
@@ -1663,79 +1398,16 @@ class AbstractGremlinProxy(BaseProxy):
         Can be refactored in the future to return all table values, plus id with valueMap(True).
         However, this wasn't necessary at time of writing
         """
-        g = self.g.V(column_vertex_id).inE().hasLabel(EdgeTypes.Column.value.label)
-        g = g.outV().hasLabel(VertexTypes.Table.value.label).project('id', self.key_property_name)
-        g = g.by(__.id()).by(self.key_property_name)
-        if executor:
-            return executor(query=g, get=FromResultSet.getOnly)
-        else:
-            return self.query_executor()(query=g, get=FromResultSet.getOnly)
+        pass
 
-    def _convert_to_application(self, result: Mapping[str, Any]) -> Application:
-        return Application(
-            application_url=_safe_get(result, 'application_url'),
-            description=_safe_get(result, 'description'),
-            name=_safe_get(result, 'name'),
-            id=_safe_get(result, 'id', default='')
-        )
 
-    def _convert_to_description(self, result: Mapping[str, Any]) -> ProgrammaticDescription:
-        return ProgrammaticDescription(text=_safe_get(result, 'description'),
-                                       source=_safe_get(result, 'description_source'))
 
-    def _convert_to_user(self, result: Mapping[str, Any]) -> User:
-        return User(email=_safe_get(result, 'email'),
-                    first_name=_safe_get(result, 'first_name'),
-                    last_name=_safe_get(result, 'last_name'),
-                    full_name=_safe_get(result, 'full_name'),
-                    is_active=_safe_get(result, 'is_active'),
-                    github_username=_safe_get(result, 'github_username'),
-                    team_name=_safe_get(result, 'team_name'),
-                    slack_id=_safe_get(result, 'slack_id'),
-                    employee_type=_safe_get(result, 'employee_type'),
-                    profile_url=_safe_get(result, 'profile_url'),
-                    role_name=_safe_get(result, 'role_name'),
-                    user_id=_safe_get(result, 'user_id'),
-                    # filled in separately
-                    manager_fullname=None)
 
-    def _convert_to_source(self, result: Mapping[str, Any]) -> Source:
-        return Source(source_type=_safe_get(result, 'source_type'), source=_safe_get(result, 'source'))
 
-    def _convert_to_statistics(self, result: Mapping[str, Any]) -> Stat:
-        return Stat(
-            stat_type=_safe_get(result, 'stat_type'),
-            stat_val=_safe_get(result, 'stat_val'),
-            start_epoch=_safe_get(result, 'start_epoch'),
-            end_epoch=_safe_get(result, 'end_epoch'))
 
-    def _convert_to_tag(self, result: Mapping[str, Any]) -> Tag:
-        return Tag(tag_name=_safe_get(result, self.key_property_name), tag_type=_safe_get(result, 'tag_type'))
 
-    def _convert_to_watermark(self, result: Mapping[str, Any]) -> Watermark:
-        return Watermark(
-            watermark_type=_safe_get(result, self.key_property_name, transform=lambda x: x.split('/')[-2]),
-            partition_key=_safe_get(result, 'partition_key'),
-            partition_value=_safe_get(result, 'partition_value'),
-            create_time=_safe_get(result, 'create_time'))
 
-    def _get_vertex_type_from_resource_type(self, resource_type: ResourceType) -> VertexTypes:
-        if resource_type == ResourceType.Table:
-            return VertexTypes.Table
-        elif resource_type == ResourceType.User:
-            return VertexTypes.User
 
-        raise NotImplementedError(f"Don't know how to handle ResourceType={resource_type}")
-
-    def _get_edge_type_from_user_resource_rel_type(self, relation: UserResourceRel) -> EdgeTypes:
-        if relation == UserResourceRel.read:
-            return EdgeTypes.Read
-        elif relation == UserResourceRel.own:
-            return EdgeTypes.Owner
-        elif relation == UserResourceRel.follow:
-            return EdgeTypes.Follow
-
-        raise NotImplementedError(f"Don't know how to handle UserResourceRel={relation}")
 
     def get_lineage(self, *,
                     id: str, resource_type: ResourceType, direction: str, depth: int) -> Lineage:

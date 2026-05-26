@@ -55,25 +55,7 @@ class UserDetailAPI(BaseAPI):
         all downstream processes leverage clean data, and passes the User
         object to the client to create or update the user record.
         """
-        if not request.data:
-            return {'message': 'No user information provided in the request.'}, HTTPStatus.BAD_REQUEST
-
-        try:
-            user_attributes = json.loads(request.data)
-            schema = UserSchema()
-            user = schema.load(user_attributes)
-
-            new_user, user_created = self.client.create_update_user(user=user)
-            resp_code = HTTPStatus.CREATED if user_created else HTTPStatus.OK
-            return schema.dumps(new_user), resp_code
-
-        except SchemaValidationError as schema_err:
-            err_msg = 'User inputs provided are not valid: %s' % schema_err
-            return {'message': err_msg}, HTTPStatus.BAD_REQUEST
-
-        except Exception:
-            LOGGER.exception('UserDetailAPI PUT Failed')
-            return {'message': 'Internal server error!'}, HTTPStatus.INTERNAL_SERVER_ERROR
+        pass
 
 
 class UserFollowsAPI(Resource):
@@ -140,22 +122,7 @@ class UserFollowAPI(Resource):
         :param table_uri:
         :return:
         """
-        try:
-            self.client.add_resource_relation_by_user(id=resource_id,
-                                                      user_id=user_id,
-                                                      relation_type=UserResourceRel.follow,
-                                                      resource_type=to_resource_type(label=resource_type))
-
-            return {'message': 'The user {} for id {} resource type {} '
-                               'is added successfully'.format(user_id,
-                                                              resource_id,
-                                                              resource_type)}, HTTPStatus.OK
-        except Exception as e:
-            LOGGER.exception('UserFollowAPI PUT Failed')
-            return {'message': 'The user {} for id {} resource type {}'
-                               'is not added successfully'.format(user_id,
-                                                                  resource_id,
-                                                                  resource_type)}, HTTPStatus.INTERNAL_SERVER_ERROR
+        pass
 
     @swag_from('swagger_doc/user/follow_delete.yml')
     def delete(self, user_id: str, resource_type: str, resource_id: str) -> Iterable[Union[Mapping, int, None]]:
@@ -166,21 +133,7 @@ class UserFollowAPI(Resource):
         :param table_uri:
         :return:
         """
-        try:
-            self.client.delete_resource_relation_by_user(id=resource_id,
-                                                         user_id=user_id,
-                                                         relation_type=UserResourceRel.follow,
-                                                         resource_type=to_resource_type(label=resource_type))
-            return {'message': 'The user following {} for id {} resource type {} '
-                               'is deleted successfully'.format(user_id,
-                                                                resource_id,
-                                                                resource_type)}, HTTPStatus.OK
-        except Exception as e:
-            LOGGER.exception('UserFollowAPI DELETE Failed')
-            return {'message': 'The user {} for id {} resource type {} '
-                               'is not deleted successfully'.format(user_id,
-                                                                    resource_id,
-                                                                    resource_type)}, HTTPStatus.INTERNAL_SERVER_ERROR
+        pass
 
 
 class UserOwnsAPI(Resource):
@@ -248,29 +201,8 @@ class UserOwnAPI(Resource):
         :param table_uri:
         :return:
         """
-        try:
-            self.client.add_owner(table_uri=table_uri, owner=user_id)
-            return {'message': 'The owner {} for table_uri {} '
-                               'is added successfully'.format(user_id,
-                                                              table_uri)}, HTTPStatus.OK
-        except Exception as e:
-            LOGGER.exception('UserOwnAPI PUT Failed')
-            return {'message': 'The owner {} for table_uri {} '
-                               'is not added successfully'.format(user_id,
-                                                                  table_uri)}, HTTPStatus.INTERNAL_SERVER_ERROR
+        pass
 
-    @swag_from('swagger_doc/user/own_delete.yml')
-    def delete(self, user_id: str, resource_type: str, table_uri: str) -> Iterable[Union[Mapping, int, None]]:
-        try:
-            self.client.delete_owner(table_uri=table_uri, owner=user_id)
-            return {'message': 'The owner {} for table_uri {} '
-                               'is deleted successfully'.format(user_id,
-                                                                table_uri)}, HTTPStatus.OK
-        except Exception:
-            LOGGER.exception('UserOwnAPI DELETE Failed')
-            return {'message': 'The owner {} for table_uri {} '
-                               'is not deleted successfully'.format(user_id,
-                                                                    table_uri)}, HTTPStatus.INTERNAL_SERVER_ERROR
 
 
 class UserReadsAPI(Resource):

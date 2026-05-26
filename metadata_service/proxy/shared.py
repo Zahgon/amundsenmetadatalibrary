@@ -38,9 +38,6 @@ K = TypeVar('K')
 
 
 def make_wait_exponential_with_jitter(base: int, jitter: int) -> Callable[[int], int]:
-    def wait(retry: int) -> int:
-        assert retry > 0
-        return 10**retry + randint(0, jitter)
     return wait
 
 

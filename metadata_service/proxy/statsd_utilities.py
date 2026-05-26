@@ -32,21 +32,6 @@ def timer_with_counter(f: Callable) -> Any:
     :param f:
     :return:
     """
-    def wrapper(*args: Any, **kwargs: Any) -> Any:
-        statsd_client = _get_statsd_client(prefix=f.__module__)
-        if not statsd_client:
-            return f(*args, **kwargs)
-
-        with statsd_client.timer(f.__name__):
-            if LOGGER.isEnabledFor(logging.DEBUG):
-                LOGGER.debug('Calling function with emitting statsd metrics on prefix {}'.format(f.__name__))
-            try:
-                result = f(*args, **kwargs)
-                statsd_client.incr('{}.success'.format(f.__name__))
-                return result
-            except Exception as e:
-                statsd_client.incr('{}.fail'.format(f.__name__))
-                raise e
 
     return wrapper
 

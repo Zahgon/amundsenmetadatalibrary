@@ -149,57 +149,19 @@ class NeptuneGremlinProxy(AbstractGremlinProxy):
         # any method
         return _is_neptune_retryable_exception(exception) or isinstance(exception, ConnectionError)
 
-    def is_healthy(self) -> None:
-        signed_request = self.override_prepared_request_parameters(self.endpoints.status_endpoint().prepare_request())
-        http_client = httpclient.HTTPClient()
-        # this will throw if the instance is really borked or we can't connect or we're not allowed (see
-        # https://docs.aws.amazon.com/neptune/latest/userguide/access-graph-status.html )
-        response = http_client.fetch(signed_request)
-        status = json.loads(response.body, encoding='utf-8')
 
-        if status.get('status') == 'healthy' and status.get('role') == 'writer':
-            LOGGER.debug(f'status is healthy: {status}')
-        else:
-            # we'll log in healthcheck
-            raise RuntimeError(f'status is unhealthy: {status}')
-
-    def _non_standard_endpoint(self, scheme: str, path: str) -> Endpoint:
-        return self.endpoints._Endpoints__endpoint(
-            scheme, self.endpoints.neptune_endpoint, self.endpoints.neptune_port, path)
 
     def _gremlin_status(self, query_id: Optional[str] = None, include_waiting: bool = False) -> str:
         """
         https://docs.aws.amazon.com/neptune/latest/userguide/gremlin-api-status.html
         """
-        endpoint = self._non_standard_endpoint('https', 'gremlin/status')
-
-        query_parameters = {}
-        if query_id is not None:
-            query_parameters['queryId'] = query_id
-        if include_waiting:
-            query_parameters['includeWaiting'] = 'true'
-
-        signed_request = self.override_prepared_request_parameters(
-            endpoint.prepare_request(querystring=query_parameters))
-        http_client = httpclient.HTTPClient()
-        response = http_client.fetch(signed_request)
-        return json.loads(response.body, encoding='utf-8')
+        pass
 
     def _sparql_status(self, query_id: Optional[str] = None) -> str:
         """
         https://docs.aws.amazon.com/neptune/latest/userguide/sparql-api-status.html
         """
-        endpoint = self._non_standard_endpoint('https', 'sparql/status')
-
-        query_parameters = {}
-        if query_id is not None:
-            query_parameters['queryId'] = query_id
-
-        signed_request = self.override_prepared_request_parameters(
-            endpoint.prepare_request(querystring=query_parameters))
-        http_client = httpclient.HTTPClient()
-        response = http_client.fetch(signed_request)
-        return json.loads(response.body, encoding='utf-8')
+        pass
 
     def _explain(self, gremlin_query: str) -> str:
         """
@@ -207,24 +169,7 @@ class NeptuneGremlinProxy(AbstractGremlinProxy):
         see https://docs.aws.amazon.com/neptune/latest/userguide/gremlin-explain-api.html
         see https://docs.aws.amazon.com/neptune/latest/userguide/gremlin-explain-background.html
         """
-        # why not use endpoints? Despite the fact that it accepts a method and payload, it doesn't *actually* generate
-        # sufficient headers so we'll use requests for these since we can
-        url = urlsplit(self.endpoints.gremlin_endpoint().prepare_request().uri)
-        assert url.scheme in ('wss', 'ws') and url.path == '/gremlin' and not url.query and not url.fragment, \
-            f'url is not a Neptune ws url?: {url}'
-        _explain_url = urlunsplit(
-            ('https' if url.scheme == 'wss' else 'http', url.netloc, url.path + '/explain', '', ''))
-        host = to_aws4_request_compatible_host(_explain_url)
-        if self.override_uri:
-            _explain_url = urlunsplit(
-                ('https' if url.scheme == 'wss' else 'http', self.override_uri.netloc, url.path + '/explain', '', ''))
-        s = requests.Session()
-        s.mount('https://', HostHeaderSSLAdapter())
-        response = s.post(_explain_url, auth=self.aws_auth,
-                          data=json.dumps(dict(gremlin=gremlin_query)).encode('utf-8'),
-                          # include Host header
-                          headers=dict(Host=host))
-        return response.content.decode('utf-8')
+        pass
 
     def _profile(self, gremlin_query: str) -> str:
         """
@@ -234,24 +179,7 @@ class NeptuneGremlinProxy(AbstractGremlinProxy):
         see https://docs.aws.amazon.com/neptune/latest/userguide/gremlin-profile-api.htlm
         see https://docs.aws.amazon.com/neptune/latest/userguide/gremlin-explain-background.html
         """
-        # why not use endpoints? Despite the fact that it accepts a method and payload, it doesn't *actually* generate
-        # sufficient headers so we'll use requests for these since we can
-        url = urlsplit(self.endpoints.gremlin_endpoint().prepare_request().uri)
-        assert url.scheme in ('wss', 'ws') and url.path == '/gremlin' and not url.query and not url.fragment, \
-            f'url is not a Neptune ws url?: {url}'
-        _profile_url = urlunsplit(
-            ('https' if url.scheme == 'wss' else 'http', url.netloc, url.path + '/profile', '', ''))
-        host = to_aws4_request_compatible_host(_profile_url)
-        if self.override_uri:
-            _profile_url = urlunsplit(
-                ('https' if url.scheme == 'wss' else 'http', self.override_uri.netloc, url.path + '/profile', '', ''))
-        s = requests.Session()
-        s.mount('https://', HostHeaderSSLAdapter())
-        response = s.post(_profile_url, auth=self.aws_auth,
-                          data=json.dumps(dict(gremlin=gremlin_query)).encode('utf-8'),
-                          # include Host header
-                          headers=dict(Host=host))
-        return response.content.decode('utf-8')
+        pass
 
     @overrides
     def drop(self) -> None:
